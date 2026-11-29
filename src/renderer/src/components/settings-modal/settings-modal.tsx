@@ -5,6 +5,7 @@ import { useDebouncedCallback } from 'use-debounce';
 
 import { AlwaysOnTopMode, Configuration, RadioEffects } from '../../../../shared/config.type';
 import useRadioState from '../../store/radioStore';
+import useSessionStore from '../../store/sessionStore';
 import useUtilStore from '../../store/utilStore';
 import AudioApis from './audio-apis';
 import AudioInput from './audio-input';
@@ -57,11 +58,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ closeModal }) => {
     updatePtt2KeySet,
     showExpandedRxInfo,
     radioToMaxVolumeOnTX,
+    sortStationsByAfvOrder,
     updateChannel,
     setShowExpandedRxInfo,
     setTransparentMiniMode,
     setPendingRestart,
     setRadioToMaxVolumeOnTX,
+    setSortStationsByAfvOrder,
     setUpdateChannel
   ] = useUtilStore((state) => [
     state.vu,
@@ -75,11 +78,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ closeModal }) => {
     state.updatePtt2KeySet,
     state.showExpandedRxInfo,
     state.radioToMaxVolumeOnTX,
+    state.sortStationsByAfvOrder,
     state.updateChannel,
     state.setShowExpandedRxInfo,
     state.setTransparentMiniMode,
     state.setPendingRestart,
     state.setRadioToMaxVolumeOnTX,
+    state.setSortStationsByAfvOrder,
     state.setUpdateChannel
   ]);
   const [isMicTesting, setIsMicTesting] = useState(false);
@@ -98,6 +103,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ closeModal }) => {
         setTransparentMiniMode(config.transparentMiniMode);
         setLocalTransparentMiniMode(config.transparentMiniMode);
         setRadioToMaxVolumeOnTX(config.radioToMaxVolumeOnTx);
+        setSortStationsByAfvOrder(config.sortStationsByAfvOrder);
         setPttReleaseSoundEnabled(config.pttReleaseSoundEnabled);
         setLoopbackEnabled(config.loopbackEnabled);
         setLoopbackTarget(config.loopbackTarget);
@@ -245,6 +251,16 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ closeModal }) => {
     setChangesSaved(SaveStatus.Saved);
   };
 
+  const handleStationSortingChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    setChangesSaved(SaveStatus.Saving);
+    const enabled = e.target.value === 'true';
+    window.api.setSortStationsByAfvOrder(enabled);
+    setSortStationsByAfvOrder(enabled);
+    setConfig({ ...config, sortStationsByAfvOrder: enabled });
+    useRadioState.getState().sortRadios(useSessionStore.getState().getStationCallsign(), enabled);
+    setChangesSaved(SaveStatus.Saved);
+  };
+
   const handlePttReleaseSoundChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     setChangesSaved(SaveStatus.Saving);
     const enabled = e.target.value === 'true';
@@ -306,11 +322,17 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ closeModal }) => {
     setChangesSaved(SaveStatus.Saved);
   };
 
-  const handleClearPtt = (pttIndex: number) => {
-    if (pttIndex === 1 && ptt2KeyName !== 'Not Set') {
-      return;
+  const isPttSet = (pttIndex: number): boolean => {
+    if (pttIndex == 1) {
+        return ptt1KeyName !== 'Not Set';
+    } else if (pttIndex == 2) {
+        return ptt2KeyName !== 'Not Set';
     }
 
+    return false;
+  }
+
+  const handleClearPtt = (pttIndex: number) => {
     if (pttIndex === 1) {
       updatePtt1KeySet(false);
     } else if (pttIndex === 2) {
@@ -583,6 +605,15 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ closeModal }) => {
                         <option value="1">Rockwell Collins 2100</option>
                         <option value="2">Garex 220</option>
                       </select>
+                      <label className="mt-2">Station sorting</label>
+                      <select
+                        className="form-control mt-1"
+                        value={sortStationsByAfvOrder.toString()}
+                        onChange={handleStationSortingChange}
+                      >
+                        <option value="false">Position type</option>
+                        <option value="true">AFV editor order</option>
+                      </select>
                       <label className="mt-2">PTT release click sound</label>
                       <select
                         className="form-control mt-1"
@@ -592,59 +623,93 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ closeModal }) => {
                         <option value="true">Enabled</option>
                         <option value="false">Disabled</option>
                       </select>
-
                       <div className="row mt-3">
                         <div className="col-6">
-                          <button
-                            className="btn text-box-container w-100"
-                            onClick={() => {
-                              handleClearPtt(1);
-                            }}
-                          >
-                            {`Ptt 1: ${!hasPtt1BeenSetDuringSetup ? 'Press any key/button' : ptt1KeyName}`}
-                          </button>
-                          <button
-                            className={clsx(
-                              'btn mt-2 w-100',
-                              !pttIsOn && 'btn-info',
-                              pttIsOn && 'btn-warning'
-                            )}
-                            onClick={() => {
-                              handleSetPtt(1, true);
-                            }}
-                            onContextMenu={(e) => {
-                              e.preventDefault();
-                              handleSetPtt(1, false);
-                            }}
-                          >
-                            Set new PTT 1
-                          </button>
+                          <label className="label-box-container w-100">
+                            {`Ptt 1: ${
+                              !hasPtt1BeenSetDuringSetup
+                                ? 'Press any key/button'
+                                : ptt1KeyName
+                            }`}
+                          </label>
+
+                          <div className="row g-2 mt-0">
+                            <div className="col-6">
+                              <button
+                                className={clsx(
+                                  'btn w-100',
+                                  !pttIsOn && 'btn-info',
+                                  pttIsOn && 'btn-warning'
+                                )}
+                                onClick={() => {
+                                  handleSetPtt(1, true);
+                                }}
+                                onContextMenu={(e) => {
+                                  e.preventDefault();
+                                  handleSetPtt(1, false);
+                                }}
+                              >
+                                Set PTT 1
+                              </button>
+                            </div>
+
+                            <div className="col-6">
+                              <button
+                                type="button"
+                                className="btn btn-danger w-100"
+                                disabled={!isPttSet(1)}
+                                onClick={() => {
+                                  handleClearPtt(1);
+                                }}
+                              >
+                                Unbind PTT 1
+                              </button>
+                            </div>
+                          </div>
                         </div>
+
                         <div className="col-6">
-                          <button
-                            className="btn text-box-container w-100"
-                            onClick={() => {
-                              handleClearPtt(2);
-                            }}
-                          >
-                            {`Ptt 2: ${!hasPtt2BeenSetDuringSetup ? 'Press any key/button' : ptt2KeyName}`}
-                          </button>
-                          <button
-                            className={clsx(
-                              'btn mt-2 w-100',
-                              !pttIsOn && 'btn-info',
-                              pttIsOn && 'btn-warning'
-                            )}
-                            onClick={() => {
-                              handleSetPtt(2, true);
-                            }}
-                            onContextMenu={(e) => {
-                              e.preventDefault();
-                              handleSetPtt(2, false);
-                            }}
-                          >
-                            Set new PTT 2
-                          </button>
+                          <label className="label-box-container w-100">
+                            {`Ptt 2: ${
+                              !hasPtt2BeenSetDuringSetup
+                                ? 'Press any key/button'
+                                : ptt2KeyName
+                            }`}
+                          </label>
+
+                          <div className="row g-2 mt-0">
+                            <div className="col-6">
+                              <button
+                                className={clsx(
+                                  'btn w-100',
+                                  !pttIsOn && 'btn-info',
+                                  pttIsOn && 'btn-warning'
+                                )}
+                                onClick={() => {
+                                  handleSetPtt(2, true);
+                                }}
+                                onContextMenu={(e) => {
+                                  e.preventDefault();
+                                  handleSetPtt(2, false);
+                                }}
+                              >
+                                Set PTT 2
+                              </button>
+                            </div>
+
+                            <div className="col-6">
+                              <button
+                                type="button"
+                                className="btn btn-danger w-100"
+                                disabled={!isPttSet(2)}
+                                onClick={() => {
+                                  handleClearPtt(2);
+                                }}
+                              >
+                                Unbind PTT 2
+                              </button>
+                            </div>
+                          </div>
                         </div>
                       </div>
                     </div>
