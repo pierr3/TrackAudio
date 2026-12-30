@@ -287,11 +287,14 @@ Download the latest release on the [release page](https://github.com/pierr3/Trac
 
 TrackAudio is available in two versions, one for Apple Silicon (arm64) and one for Intel Macs (x64).
 
-Alternatively, TrackAudio can be installed using [Homebrew](https://brew.sh/index). Run the following commands to first install the Homebrew Tap and then the Homebrew Cask. This way the app gets upgraded when you run `brew upgrade`.
+Alternatively, TrackAudio can be installed using [Homebrew](https://brew.sh). Run the following commands to first install the Homebrew Tap and then the Homebrew Cask. This way the app gets upgraded when you run `brew upgrade`.
 
 ```sh
 # Add the tap
 brew tap flymia/homebrew-trackaudio
+
+# Trust the tap
+brew trust --cask flymia/trackaudio/trackaudio
 
 # Install the cask
 brew install --cask trackaudio
